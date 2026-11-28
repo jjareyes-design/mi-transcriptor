@@ -1,29 +1,36 @@
-# This script uses the Whisper model from OpenAI for transcription.
+# Transcribe cualquier archivo de audio o video con Whisper.
+# Uso: python transcribe.py archivo
+import sys
+from pathlib import Path
 import whisper
-from pydub import AudioSegment
 
-# Load the Whisper model (use 'base' for faster but less accurate, 'small' or 'medium' for better accuracy)
-model = whisper.load_model("base")
 
-# Function to transcribe audio
-def transcribe_audio(input_file, output_file):
-    # If the file is m4a, convert to wav (Whisper supports wav, mp3, etc., but ensuring compatibility)
-    if input_file.endswith('.m4a'):
-        audio = AudioSegment.from_file(input_file, format="m4a")
-        wav_file = input_file.replace('.m4a', '.wav')
-        audio.export(wav_file, format="wav")
-        input_file = wav_file  # Use the converted wav file
+def marca(segundos):
+    minutos, seg = divmod(int(segundos), 60)
+    return f"{minutos:02d}:{seg:02d}"
 
-    # Transcribe the audio
-    result = model.transcribe(input_file)
 
-    # Write the transcription to the output text file
-    with open(output_file, 'w') as f:
-        f.write(result['text'])
+def transcribir(entrada):
+    entrada = Path(entrada)
+    if not entrada.is_file():
+        sys.exit(f"No encuentro el archivo: {entrada}")
 
-    print(f"Transcription saved to {output_file}")
+    model = whisper.load_model("base")
+    result = model.transcribe(str(entrada))
 
-# Usage
-input_audio = "Test.m4a"
-output_text = "Test.txt"
-transcribe_audio(input_audio, output_text)
+    salida_texto = entrada.with_name(entrada.stem + ".txt")
+    salida_tiempos = entrada.with_name(entrada.stem + "_tiempos.txt")
+
+    salida_texto.write_text(result["text"].strip() + "\n", encoding="utf-8")
+
+    with open(salida_tiempos, "w", encoding="utf-8") as f:
+        for s in result["segments"]:
+            f.write(f"[{marca(s['start'])} - {marca(s['end'])}] {s['text'].strip()}\n")
+
+    print(f"Guardado: {salida_texto} y {salida_tiempos}")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit("Uso: python transcribe.py archivo")
+    transcribir(sys.argv[1])
